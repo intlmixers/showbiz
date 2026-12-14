@@ -2,6 +2,9 @@ const albumContainer = document.getElementById("album-container2");
 const stickerBar = document.getElementById("sticker-bar");
 const resetBtn = document.getElementById("reset-btn");
 const saveBtn = document.getElementById("save-btn");
+const bgImg = document.getElementById("background");
+
+const HANDLES = ".resize-handle, .rotate-handle, .delete-handle";
 
 let originalStickers = [];
 if (stickerBar) {
@@ -14,19 +17,69 @@ if (stickerBar) {
   });
 }
 
-let attachedSticker = null;
 let selectedSticker = null;
 let zCounter = 10; // el sticker seleccionado pasa al frente
 
-// Deseleccionar al hacer click afuera (se registra una sola vez)
-document.addEventListener("click", () => {
+// El CSS usa la proporción del álbum (ancho/alto) para ajustar su tamaño
+// a cualquier pantalla
+if (bgImg) {
+  const setRatio = () => {
+    if (bgImg.naturalWidth) {
+      document.documentElement.style.setProperty(
+        "--album-ratio",
+        bgImg.naturalWidth / bgImg.naturalHeight
+      );
+    }
+  };
+  if (bgImg.complete) setRatio();
+  else bgImg.addEventListener("load", setRatio);
+}
+
+// ---------- Utilidades ----------
+
+// Sigue un dedo/mouse mientras está apretado (funciona en PC y celular)
+function trackPointer(e, onMove, onEnd) {
+  const pid = e.pointerId;
+  const move = (ev) => {
+    if (ev.pointerId === pid) onMove(ev);
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== pid) return;
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    document.removeEventListener("pointercancel", up);
+    if (onEnd) onEnd(ev);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  document.addEventListener("pointercancel", up);
+}
+
+function selectSticker(wrapper) {
+  if (selectedSticker && selectedSticker !== wrapper) {
+    selectedSticker.classList.remove("selected");
+  }
+  selectedSticker = wrapper;
+  wrapper.classList.add("selected");
+  wrapper.style.zIndex = ++zCounter; // al frente de los demás
+}
+
+function deselectSticker() {
   if (selectedSticker) {
     selectedSticker.classList.remove("selected");
     selectedSticker = null;
   }
-});
+}
 
-const HANDLES = ".resize-handle, .rotate-handle, .delete-handle";
+// Tamaños de los stickers según el tamaño del álbum (se adapta al celular)
+function stickerSizes() {
+  const w = albumContainer.getBoundingClientRect().width;
+  return {
+    def: Math.max(60, Math.min(150, w * 0.17)),
+    min: 40,
+    max: Math.max(120, Math.min(300, w * 0.5)),
+  };
+}
 
 // ¿El punto (x, y) de la pantalla cae sobre una parte visible (no transparente)
 // del sticker? Tiene en cuenta el tamaño y la rotación actuales.
@@ -60,7 +113,7 @@ function isOpaqueAt(wrapper, img, rotation, clientX, clientY) {
   }
 }
 
-// Devuelve el sticker de más arriba que tenga una parte visible bajo el cursor
+// Devuelve el sticker de más arriba que tenga una parte visible bajo el dedo/cursor
 function pickSticker(x, y) {
   const seen = new Set();
   for (const el of document.elementsFromPoint(x, y)) {
@@ -71,6 +124,18 @@ function pickSticker(x, y) {
   }
   return null;
 }
+
+// Tocar afuera de los stickers los deselecciona
+document.addEventListener("pointerdown", (e) => {
+  if (!selectedSticker) return;
+  if (e.target.closest(HANDLES)) return;
+  if (e.target.closest(".sticker-wrapper") && pickSticker(e.clientX, e.clientY)) {
+    return;
+  }
+  deselectSticker();
+});
+
+// ---------- Stickers colocados en el lienzo ----------
 
 function createStickerWrapper(src, x, y, index) {
   const wrapper = document.createElement("div");
@@ -99,115 +164,81 @@ function createStickerWrapper(src, x, y, index) {
   wrapper.append(resizeHandle, rotateHandle, deleteHandle);
   albumContainer.appendChild(wrapper);
 
+  const sizes = stickerSizes();
   let ratio = 1;
-  let currentWidth = 150;
+  let currentWidth = sizes.def;
   let rotation = 0;
-  const minWidth = 50;
-  const maxWidth = 300;
-  wrapper._isOpaqueAt = (x, y) => isOpaqueAt(wrapper, img, rotation, x, y);
+  const minWidth = sizes.min;
+  const maxWidth = sizes.max;
+  wrapper._isOpaqueAt = (px, py) => isOpaqueAt(wrapper, img, rotation, px, py);
 
   // Esperar a que cargue la imagen para conocer sus medidas
   img.onload = () => {
     ratio = img.naturalHeight / img.naturalWidth;
-    currentWidth = Math.min(150, img.naturalWidth);
+    currentWidth = Math.min(sizes.def, img.naturalWidth);
     img.style.width = currentWidth + "px";
     img.style.height = currentWidth * ratio + "px";
   };
   img.src = src;
 
-  // Selección: sólo cuenta la parte visible del sticker. Si haces click sobre
-  // una zona transparente, el click pasa al sticker que está debajo.
-  wrapper.addEventListener("click", (e) => {
-    if (e.target.closest(HANDLES)) {
-      e.stopPropagation();
-      return;
-    }
-    const target = pickSticker(e.clientX, e.clientY);
-    if (target !== wrapper) {
-      if (target) {
-        e.stopPropagation();
-        target.dispatchEvent(
-          new MouseEvent("click", {
-            bubbles: true,
-            cancelable: true,
-            clientX: e.clientX,
-            clientY: e.clientY,
-          })
-        );
-      }
-      return; // sin sticker debajo: el click sigue y deselecciona
-    }
-    e.stopPropagation();
-    if (selectedSticker && selectedSticker !== wrapper) {
-      selectedSticker.classList.remove("selected");
-    }
-    selectedSticker = wrapper;
-    wrapper.classList.add("selected");
-    wrapper.style.zIndex = ++zCounter; // al frente de los demás
-  });
-
-  // Mover
-  wrapper.addEventListener("mousedown", (e) => {
+  // Seleccionar y mover. Sólo cuenta la parte visible del sticker: si tocas
+  // una zona transparente, el toque pasa al sticker que está debajo.
+  wrapper.addEventListener("pointerdown", (e) => {
     if (e.target.closest(HANDLES)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+
     const target = pickSticker(e.clientX, e.clientY);
     if (target !== wrapper) {
       if (target) {
         e.stopPropagation();
         target.dispatchEvent(
-          new MouseEvent("mousedown", {
+          new PointerEvent("pointerdown", {
             bubbles: true,
             cancelable: true,
             clientX: e.clientX,
             clientY: e.clientY,
+            pointerId: e.pointerId,
+            pointerType: e.pointerType,
+            isPrimary: true,
             button: 0,
           })
         );
       }
-      return;
+      return; // sin sticker debajo: el toque deselecciona (ver más arriba)
     }
+
     e.preventDefault();
-    wrapper.style.zIndex = ++zCounter; // al frente mientras lo arrastras
+    selectSticker(wrapper);
+
     const rect = albumContainer.getBoundingClientRect();
     const shiftX = e.clientX - rect.left - wrapper.offsetLeft;
     const shiftY = e.clientY - rect.top - wrapper.offsetTop;
 
-    function onMouseMove(ev) {
+    trackPointer(e, (ev) => {
       wrapper.style.left = ev.clientX - rect.left - shiftX + "px";
       wrapper.style.top = ev.clientY - rect.top - shiftY + "px";
-    }
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener(
-      "mouseup",
-      () => document.removeEventListener("mousemove", onMouseMove),
-      { once: true }
-    );
+    });
   });
 
   // Redimensionar
-  resizeHandle.addEventListener("mousedown", (e) => {
+  resizeHandle.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = currentWidth;
 
-    function onMouseMove(ev) {
+    trackPointer(e, (ev) => {
       currentWidth = Math.max(
         minWidth,
         Math.min(maxWidth, startWidth + (ev.clientX - startX))
       );
       img.style.width = currentWidth + "px";
       img.style.height = currentWidth * ratio + "px";
-    }
-    function onMouseUp() {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    }
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
+    });
   });
 
   // Rotar
-  rotateHandle.addEventListener("mousedown", (e) => {
+  rotateHandle.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     e.preventDefault();
     const r = wrapper.getBoundingClientRect();
@@ -216,17 +247,11 @@ function createStickerWrapper(src, x, y, index) {
     const startAngle = Math.atan2(e.clientY - cy, e.clientX - cx);
     const startRotation = rotation;
 
-    function onMouseMove(ev) {
+    trackPointer(e, (ev) => {
       const angle = Math.atan2(ev.clientY - cy, ev.clientX - cx);
       rotation = startRotation + (angle - startAngle) * (180 / Math.PI);
       wrapper.style.transform = `rotate(${rotation}deg)`;
-    }
-    function onMouseUp() {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    }
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
+    });
   });
 
   // Borrar (vuelve a la barra)
@@ -237,49 +262,58 @@ function createStickerWrapper(src, x, y, index) {
   });
 }
 
+// ---------- Stickers de la barra ----------
+
 function stickerEventsCreator(sticker) {
-  sticker.addEventListener("mousedown", function (e) {
+  sticker.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
-    attachedSticker = document.createElement("img");
-    attachedSticker.src = sticker.src;
-    attachedSticker.style.position = "absolute";
-    attachedSticker.style.pointerEvents = "none";
-    attachedSticker.style.width = sticker.width + "px";
-    attachedSticker.style.height = sticker.height + "px";
-    attachedSticker.dataset.src = sticker.src;
-    document.body.appendChild(attachedSticker);
 
-    function moveAttached(ev) {
-      attachedSticker.style.left =
-        ev.clientX - attachedSticker.width / 2 + "px";
-      attachedSticker.style.top =
-        ev.clientY - attachedSticker.height / 2 + "px";
-    }
-    moveAttached(e);
+    const src = sticker.src;
+    const index = sticker.dataset.index;
+    const w = sticker.width;
+    const h = sticker.height;
+    // En el celular el sticker se muestra un poco arriba del dedo para verlo
+    const lift = e.pointerType === "touch" ? 50 : 0;
 
-    document.addEventListener("mousemove", moveAttached);
+    const attached = document.createElement("img");
+    attached.src = src;
+    Object.assign(attached.style, {
+      position: "fixed",
+      pointerEvents: "none",
+      width: w + "px",
+      height: h + "px",
+      zIndex: "99999",
+    });
+    document.body.appendChild(attached);
 
-    document.addEventListener("mouseup", function upHandler(ev) {
-      document.removeEventListener("mousemove", moveAttached);
-      document.removeEventListener("mouseup", upHandler);
+    const place = (ev) => {
+      attached.style.left = ev.clientX - w / 2 + "px";
+      attached.style.top = ev.clientY - lift - h / 2 + "px";
+    };
+    place(e);
 
+    trackPointer(e, place, (ev) => {
+      attached.remove();
+      if (ev.type === "pointercancel") return;
+
+      const cx = ev.clientX;
+      const cy = ev.clientY - lift;
       const rect = albumContainer.getBoundingClientRect();
       if (
-        ev.clientX >= rect.left &&
-        ev.clientX <= rect.right &&
-        ev.clientY >= rect.top &&
-        ev.clientY <= rect.bottom
+        cx >= rect.left &&
+        cx <= rect.right &&
+        cy >= rect.top &&
+        cy <= rect.bottom
       ) {
         createStickerWrapper(
-          attachedSticker.dataset.src,
-          ev.clientX - rect.left - attachedSticker.width / 2,
-          ev.clientY - rect.top - attachedSticker.height / 2,
-          sticker.dataset.index
+          src,
+          cx - rect.left - w / 2,
+          cy - rect.top - h / 2,
+          index
         );
         sticker.remove();
       }
-      attachedSticker.remove();
-      attachedSticker = null;
     });
   });
 }
@@ -371,12 +405,13 @@ function removeSticker(wrapper) {
   else barImg.onload = fly;
 }
 
-// Stickers "attached" al cursor
 if (stickerBar) {
   stickerBar.querySelectorAll("img").forEach((sticker) => {
     stickerEventsCreator(sticker);
   });
 }
+
+// ---------- Botones ----------
 
 // Reset
 if (resetBtn) {
@@ -407,10 +442,7 @@ document.addEventListener("DOMContentLoaded", function () {
 if (saveBtn) {
   saveBtn.addEventListener("click", () => {
     // Quitar los controles de la imagen final
-    if (selectedSticker) {
-      selectedSticker.classList.remove("selected");
-      selectedSticker = null;
-    }
+    deselectSticker();
 
     html2canvas(document.querySelector("#album-container2"), {
       backgroundColor: null, // fondo transparente en PNG
@@ -424,7 +456,7 @@ if (saveBtn) {
             return;
           }
           const link = document.createElement("a");
-          link.download = "my-showbiz.png";
+          link.download = "mi-album.png";
           link.href = URL.createObjectURL(blob);
           link.click();
           URL.revokeObjectURL(link.href);
