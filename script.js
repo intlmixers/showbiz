@@ -444,10 +444,20 @@ if (saveBtn) {
     // Quitar los controles de la imagen final
     deselectSticker();
 
+    // La imagen se guarda con la resolución del álbum original (no la del
+    // tamaño en pantalla), así en el celular también sale en buena calidad.
+    // Se limita para no pasarse de lo que los celulares pueden procesar.
+    const box = albumContainer.getBoundingClientRect();
+    const targetW = Math.min((bgImg && bgImg.naturalWidth) || 2400, 4000);
+    let scale = Math.max(2, targetW / box.width);
+    const MAX_PIXELS = 14000000; // límite seguro para iPhone / Android
+    const pixels = box.width * scale * box.height * scale;
+    if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
+
     html2canvas(document.querySelector("#album-container2"), {
       backgroundColor: null, // fondo transparente en PNG
       useCORS: true,
-      scale: 2, // mayor calidad
+      scale: scale,
     })
       .then((canvas) => {
         canvas.toBlob((blob) => {
