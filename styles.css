@@ -1,0 +1,467 @@
+/* Variables generales (se ajustan en las secciones responsive del final) */
+:root {
+  --vh: 1vh;
+  --reserve: 270px; /* espacio para título/botones (arriba) y barra de stickers (abajo) */
+  --bar-img: 50px;  /* alto de los stickers de la barra */
+  --k: 1;           /* escala de las imágenes del intro en pantallas verticales */
+}
+@supports (height: 100dvh) {
+  :root { --vh: 1dvh; }
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #f0f0f0;
+  font-family: sans-serif;
+  overflow: hidden;
+  font-family: normalidad-wide, sans-serif;
+}
+
+#album-container {
+  position: relative;
+  width: 80%;
+  max-width: 1400px;
+  height: auto;
+  margin-top: -50px;
+}
+
+#album-container2 {
+  position: relative;
+  /* El álbum ocupa el mayor ancho posible sin pasarse del ancho ni del alto
+     de la pantalla. --album-ratio (ancho/alto de la imagen) lo calcula script.js */
+  width: min(94vw, calc((100 * var(--vh) - var(--reserve)) * var(--album-ratio, 1.5)));
+  height: auto;
+  margin-top: -45px;
+}
+
+#background {
+  width: 100%;
+  height: auto;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+#sticker-bar {
+  position: absolute;
+  top: calc(100% + 15px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  z-index: 100000; /* siempre por encima de los stickers colocados */
+  justify-content: center;
+  flex-wrap: wrap; /* si no caben en una fila, pasan a una segunda */
+  background: rgba(255, 255, 255, 0.9);
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+}
+
+#sticker-bar img {
+  max-height: var(--bar-img);
+  width: auto;
+  cursor: grab;
+  touch-action: none; /* permite arrastrar con el dedo sin que la página se mueva */
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.sticker-wrapper {
+  position: absolute;
+  display: inline-block;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.sticker-wrapper img {
+  display: block;
+}
+
+/* Controles del sticker (solo visibles cuando está seleccionado) */
+.resize-handle,
+.rotate-handle,
+.delete-handle {
+  display: none;
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #37539c;
+  color: white;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  z-index: 5;
+  touch-action: none;
+}
+
+.sticker-wrapper.selected .resize-handle,
+.sticker-wrapper.selected .rotate-handle,
+.sticker-wrapper.selected .delete-handle {
+  display: block;
+}
+
+.sticker-wrapper.selected {
+  outline: 1px dashed #37539c;
+}
+
+.resize-handle { right: -10px; bottom: -10px; cursor: se-resize; }
+.rotate-handle { left: 50%; top: -30px; margin-left: -10px; cursor: grab; }
+.delete-handle { right: -10px; top: -10px; cursor: pointer; }
+
+.toolbar {
+  position: absolute;
+  z-index: 100000;
+  top: -50px;
+  left: 0;
+  width: 100%;
+  display: flex;
+  justify-content: space-between; /* separa izquierda y derecha */
+  align-items: center;
+  padding: 0 20px; /* margen lateral */
+}
+
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  gap: 10px; /* separación entre botones */
+}
+
+.btn { 
+  padding: 8px 12px;
+  background: #37539c;
+  color: white;
+  border: none;
+  border-radius: 0px;
+  cursor: pointer;
+  font-family: normalidad-wide, sans-serif;
+}
+
+
+.title {
+  position: absolute;
+  top: -100px;
+  left: 0;
+  padding: 8px 12px;
+  color: #37539c;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 20px;
+  white-space: nowrap;
+}
+
+.sticker {
+  filter: drop-shadow(5px 23px 15px #0000001e);
+}
+
+@font-face {
+  font-family: "normalidad-wide";
+  src: url("https://use.typekit.net/af/1c559f/00000000000000007735e81d/31/l?primer=7cdcb44be4a7db8877ffa5c0007b8dd865b3bbc383831fe2ea177f62257a9191&fvd=n7&v=3")
+      format("woff2"),
+    url("https://use.typekit.net/af/1c559f/00000000000000007735e81d/31/d?primer=7cdcb44be4a7db8877ffa5c0007b8dd865b3bbc383831fe2ea177f62257a9191&fvd=n7&v=3")
+      format("woff"),
+    url("https://use.typekit.net/af/1c559f/00000000000000007735e81d/31/a?primer=7cdcb44be4a7db8877ffa5c0007b8dd865b3bbc383831fe2ea177f62257a9191&fvd=n7&v=3")
+      format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100;
+  font-stretch: normal;
+}
+
+/* Reset */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.image-grid {
+  display: flex;
+  justify-content: center;
+  gap: 60px; /* más espacio entre ellas */
+  margin-bottom: 20px;
+}
+
+.image-grid img {
+  width: 220px;
+  height: 220px;
+  object-fit: cover;
+  border: 4px solid #37539c;
+  border-radius: 15px;
+  transition: transform 0.3s ease;
+  cursor: pointer;
+}
+
+
+.image-grid img:hover {
+  transform: scale(1.05); /* 5% más grande */
+}
+
+.title {
+  font-size: 20px;
+  font-weight: bold;
+  color: #37539c;
+  letter-spacing: 2px;
+}
+
+.main-container {
+  display: flex;
+  position: relative;
+  flex-direction: column;   /* uno arriba del otro */
+  justify-content: center;  /* centra en eje vertical si el contenedor tiene altura */
+  align-items: center;      /* centra en eje horizontal */
+  height: auto;            /* opcional: ocupa toda la pantalla */
+  text-align: center;
+  width: 100%;       /* centra texto dentro del h1 */
+}
+
+h1 {
+  color: #37539c;
+  margin-bottom: 20px;
+}
+
+
+/*Intro: 4 imágenes en las esquinas que se deslizan hacia adentro*/
+
+.main-container {
+  z-index: 1; /* el título y el botón quedan por encima de las imágenes */
+}
+
+.main-container h1 {
+  font-size: clamp(26px, 4vw, 64px);
+  letter-spacing: 0.04em;
+}
+
+.corner {
+  position: fixed;
+  height: auto;
+  z-index: 0;
+  pointer-events: none; /* no estorban al hacer click en el botón */
+  animation: cornerIn 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--delay, 0s);
+}
+
+/* Cada esquina: dónde termina (top/left/right/bottom, width)
+   y desde dónde entra (--from-x / --from-y) */
+.corner-tl {
+  top: -40vh;
+  left: -8vw;
+  width: 35vw;
+  --from-x: -40vw;
+  --from-y: 0vh;
+  rotate: 110deg;
+}
+
+.corner-tr {
+  top: -38vh;
+  right: -8vw;
+  width: 30vw;
+  --from-x: 12vw;
+  --from-y: -20vh;
+  --delay: 0.1s;
+  rotate: 235deg;
+}
+
+.corner-bl {
+  bottom: -15vh;
+  right: -2vw;
+  width: 38vw;
+  --from-x: -65vw;
+  --from-y: 40vh;
+  --delay: 0.2s;
+}
+
+.corner-br {
+  bottom: -32vh;
+  left: -3vw;
+  width: 22vw;
+  --from-x: 35vw;
+  --from-y: 45vh;
+  --delay: 0.3s;
+  rotate: 30deg;
+}
+
+@keyframes cornerIn {
+  from {
+    transform: translate(var(--from-x), var(--from-y));
+  }
+  to {
+    transform: translate(0, 0);
+  }
+}
+
+
+/* =====================================================
+   RESPONSIVE
+   ===================================================== */
+
+html,
+body {
+  touch-action: manipulation; /* sin zoom por doble toque */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- Intro: pantallas verticales (tablet / celular) ----------
+   Mismas posiciones que arriba, pero medidas en vw (según el ANCHO) para que
+   la composición se vea igual sin importar lo alta que sea la pantalla.
+   --k las agranda: súbelo si las imágenes se ven chicas, bájalo si son grandes. */
+@media (orientation: portrait) {
+  :root { --k: 1.3; }
+
+  .main-container {
+    padding: 0 6vw;
+  }
+
+  .main-container h1 {
+    font-size: clamp(22px, 7.5vw, 48px);
+  }
+
+  .corner-tl {
+    top: calc(var(--k) * -22.5vw);
+    left: calc(var(--k) * -8vw);
+    width: calc(var(--k) * 35vw);
+    --from-x: calc(var(--k) * -40vw);
+    --from-y: 0px;
+  }
+
+  .corner-tr {
+    top: calc(var(--k) * -21.5vw);
+    right: calc(var(--k) * -8vw);
+    width: calc(var(--k) * 30vw);
+    --from-x: calc(var(--k) * 12vw);
+    --from-y: calc(var(--k) * -11vw);
+  }
+
+  .corner-bl {
+    bottom: calc(var(--k) * -8.5vw);
+    right: calc(var(--k) * -2vw);
+    width: calc(var(--k) * 38vw);
+    --from-x: calc(var(--k) * -65vw);
+    --from-y: calc(var(--k) * 22vw);
+  }
+
+  .corner-br {
+    bottom: calc(var(--k) * -18vw);
+    left: calc(var(--k) * -3vw);
+    width: calc(var(--k) * 22vw);
+    --from-x: calc(var(--k) * 35vw);
+    --from-y: calc(var(--k) * 25vw);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  :root { --k: 1.8; }
+}
+
+/* ---------- Celulares y pantallas angostas ---------- */
+@media (max-width: 700px) {
+  :root {
+    --reserve: 300px;
+    --bar-img: 40px;
+  }
+
+  #sticker-bar {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .toolbar {
+    padding: 0;
+  }
+
+  .btn {
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+
+  .title {
+    font-size: 13px;
+    letter-spacing: 1px;
+    padding-left: 0;
+  }
+
+  /* Pantalla de selección */
+  .container {
+    padding: 20px;
+  }
+
+  .image-grid {
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+
+  .image-grid img {
+    width: min(40vw, 220px);
+    height: min(40vw, 220px);
+  }
+
+  /* Permite hacer scroll si las imágenes no caben en la pantalla */
+  html:has(.image-grid),
+  body:has(.image-grid) {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Celulares acostados (poca altura) ---------- */
+@media (max-height: 500px) {
+  :root {
+    --reserve: 185px;
+    --bar-img: 30px;
+  }
+
+  #sticker-bar {
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .title {
+    top: -70px;
+    font-size: 12px;
+    padding: 4px 0;
+  }
+
+  .toolbar {
+    top: -40px;
+  }
+
+  .btn {
+    padding: 6px 10px;
+  }
+}
+
+/* ---------- Pantallas táctiles: controles más grandes para el dedo ---------- */
+@media (pointer: coarse) {
+  .resize-handle,
+  .rotate-handle,
+  .delete-handle {
+    width: 32px;
+    height: 32px;
+    line-height: 32px;
+    font-size: 16px;
+  }
+
+  .resize-handle { right: -16px; bottom: -16px; }
+  .rotate-handle { top: -46px; margin-left: -16px; }
+  .delete-handle { right: -16px; top: -16px; }
+}
